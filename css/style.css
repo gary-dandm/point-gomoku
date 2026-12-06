@@ -493,6 +493,7 @@ input[type="text"]:focus, select:focus, .bid-input:focus { border-color: var(--g
 .reveal-table th { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); text-align: center; padding: 0 var(--space-2); }
 .reveal-table th:first-child { text-align: left; }
 .reveal-table td { background: var(--bg); padding: var(--space-3) var(--space-2); text-align: center; font-weight: 800; font-family: var(--font-num); font-size: var(--fs-l); animation: flip 500ms var(--ease) both; animation-delay: var(--d, 0ms); }
+.reveal-table th, .reveal-table td:first-child, .won-name { white-space: nowrap; }
 .reveal-table td:first-child { text-align: left; border-radius: var(--radius-sm) 0 0 var(--radius-sm); font-family: var(--font); font-size: var(--fs-s); padding-left: var(--space-3); }
 .reveal-table td:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .reveal-table td.won { color: var(--gold-hi); }
@@ -551,7 +552,7 @@ input[type="text"]:focus, select:focus, .bid-input:focus { border-color: var(--g
 .dialog-end .dialog-actions { justify-content: center; }
 .end-title { font-size: var(--fs-hero) !important; font-weight: 900; color: var(--gold-hi); }
 .end-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-2); margin: 0; }
-.end-stats div { background: var(--bg); border-radius: var(--radius-sm); padding: var(--space-3); }
+.end-stats div { background: var(--bg); border-radius: var(--radius-sm); padding: var(--space-3); display: flex; flex-direction: column; justify-content: space-between; }
 .end-stats dt { font-size: var(--fs-xs); color: var(--faint); text-transform: uppercase; letter-spacing: 0.08em; }
 .end-stats dd { margin: var(--space-1) 0 0; font-weight: 800; font-variant-numeric: tabular-nums; }
 .end-size { text-align: left; max-width: 280px; margin: 0 auto; width: 100%; }

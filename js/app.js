@@ -6,6 +6,7 @@ import * as E from './engine.js';
 import { commitBids, verifyCommit, randomSalt } from './commit.js';
 import { HostLink, GuestLink, makeCode, cleanCode, peerAvailable } from './net.js';
 import { viewFor, verifyGame } from './privacy.js';
+import * as AI from './ai.js';
 import { sfx, isMuted, setMuted } from './sound.js';
 
 const STORE = 'point-gomoku:v1';
@@ -19,14 +20,14 @@ const sameCell = (a, b) => a[0] === b[0] && a[1] === b[1];
 function blankApp() {
   return {
     v: 1,
-    mode: null, // 'local' | 'host' | 'guest'
+    mode: null, // 'local' | 'ai' | 'host' | 'guest' (vs computer: the human is player 0)
     me: 0, // online: host is player 0, guest is player 1
     code: null,
     token: randomSalt().slice(0, 16),
     guestToken: null,
     myName: '',
     localNames: ['', ''],
-    settings: { size: 15, color: 'random' },
+    settings: { size: 15, color: 'random', aiLevel: 'medium' },
     session: null, // { id, game, deadline, stage, proofs } (the guest gets viewFor(session, 1))
     secret: null, // this player's sealed bids for the current round
     hostPrivate: { reveals: [null, null] }, // host only, never sent
@@ -114,6 +115,10 @@ function applySelect(p, pts) {
     stage.turn = g.selector;
     stage.passing = true;
     app.session.deadline = null;
+  } else if (app.mode === 'ai') {
+    // The computer seals its bids now, before the human's exist.
+    app.localBids = [null, AI.chooseBids(app.session.game, 1, app.settings.aiLevel)];
+    app.session.deadline = Date.now() + E.BID_SECONDS * 1000;
   } else {
     app.session.deadline = Date.now() + E.BID_SECONDS * 1000;
   }
@@ -200,7 +205,7 @@ function resolveWith(bids, salts) {
 function applyNext(p) {
   const g = game();
   if (!g || g.phase !== 'reveal') return;
-  if (app.mode !== 'local' && p !== 1 - g.selector) return;
+  if (isOnline() && p !== 1 - g.selector) return;
   app.session.game = E.nextRound(g);
   app.session.deadline = Date.now() + E.SELECT_SECONDS * 1000;
   ui.draft = [];
@@ -214,6 +219,9 @@ function checkTimeout() {
   if (g.phase !== 'bid') return; // selection waits for the selector
   if (app.mode === 'local') {
     if (!s.stage.passing) applyLocalBids(null, true);
+  } else if (app.mode === 'ai') {
+    s.stage.auto[0] = true;
+    resolveWith([E.autoBids(E.available(g, 0)), app.localBids[1]], null);
   } else if (app.mode === 'host' && !s.stage.revealing) {
     for (const p of [0, 1]) if (!s.stage.commits[p]) s.stage.auto[p] = true;
     if (s.stage.auto[0]) app.secret = null;
@@ -238,6 +246,7 @@ async function submitBids() {
   if (!E.validateBids(bids, E.available(g, p)).ok) return;
   sfx.seal();
   if (app.mode === 'local') { applyLocalBids(bids); return; }
+  if (app.mode === 'ai') { resolveWith([bids, app.localBids[1]], null); return; }
   const salt = randomSalt();
   const hash = await commitBids(g.round, app.me, bids, salt);
   if (game() !== g) return;
@@ -403,6 +412,29 @@ function startLocal(form) {
   startGame([app.localNames[0] || 'Player 1', app.localNames[1] || 'Player 2']);
 }
 
+function startAI(form) {
+  const data = new FormData(form);
+  const level = AI.LEVELS.includes(data.get('level')) ? data.get('level') : 'medium';
+  app = { ...blankApp(), token: app.token, localNames: app.localNames };
+  app.mode = 'ai';
+  app.me = 0;
+  app.myName = cleanName(data.get('name'), '');
+  app.settings = { size: Number(data.get('size')) || 15, color: data.get('color') || 'random', aiLevel: level };
+  startGame([app.myName || 'You', 'Computer']);
+}
+
+// Vs computer: when it is the computer's turn to select, it "thinks" briefly, then picks.
+function scheduleComputer() {
+  const g = game();
+  if (app.mode !== 'ai' || !g || g.phase !== 'select' || g.selector !== 1 || ui.aiTimer) return;
+  ui.aiTimer = setTimeout(() => {
+    ui.aiTimer = null;
+    const now = game();
+    if (app.mode !== 'ai' || !now || now.phase !== 'select' || now.selector !== 1) return;
+    applySelect(1, AI.chooseSelection(now, 1, app.settings.aiLevel));
+  }, 900 + Math.random() * 700);
+}
+
 function leaveGame() {
   if (ui.link) {
     ui.link.send({ t: 'bye' });
@@ -467,13 +499,12 @@ function renderBanner() {
 }
 
 function renderStart() {
-  const online = ui.tab === 'online';
-  $('#tabOnline').setAttribute('aria-selected', String(online));
-  $('#tabLocal').setAttribute('aria-selected', String(!online));
-  $('#tabOnline').tabIndex = online ? 0 : -1;
-  $('#tabLocal').tabIndex = online ? -1 : 0;
-  $('#panelOnline').hidden = !online;
-  $('#panelLocal').hidden = online;
+  for (const [tab, id] of [['online', 'Online'], ['ai', 'Ai'], ['local', 'Local']]) {
+    const on = ui.tab === tab;
+    $(`#tab${id}`).setAttribute('aria-selected', String(on));
+    $(`#tab${id}`).tabIndex = on ? 0 : -1;
+    $(`#panel${id}`).hidden = !on;
+  }
 }
 
 function fillStartForms() {
@@ -482,7 +513,11 @@ function fillStartForms() {
   const local = $('#panelLocal');
   local.elements.p1.value = app.localNames[0] || '';
   local.elements.p2.value = app.localNames[1] || '';
-  for (const form of [host, local]) {
+  const ai = $('#panelAi');
+  ai.elements.name.value = app.myName || '';
+  const level = ai.querySelector(`input[name="level"][value="${app.settings.aiLevel || 'medium'}"]`);
+  if (level) level.checked = true;
+  for (const form of [host, local, ai]) {
     const size = form.querySelector(`input[name="size"][value="${app.settings.size}"]`);
     if (size) size.checked = true;
     const color = form.querySelector(`input[name="color"][value="${app.settings.color}"]`);
@@ -551,6 +586,7 @@ function actorFor(kind) {
   if (kind === 'select') return app.mode === 'local' || app.me === g.selector ? g.selector : null;
   if (kind === 'bid') {
     if (app.mode === 'local') return app.session.stage.passing ? null : app.session.stage.turn;
+    if (app.mode === 'ai') return 0;
     return app.me;
   }
   return null;
@@ -572,6 +608,7 @@ function renderGame() {
   renderBoard();
   renderPhase();
   renderPass();
+  scheduleComputer();
 
   // Reveal animation and sound, once per resolved round.
   if (g.last && g.last.round !== ui.animatedRound) {
@@ -600,6 +637,7 @@ function renderTimer() {
   if (!g) return;
   el.className = 'timer';
   if (g.phase === 'select' || g.phase === 'bid') {
+    if (app.mode === 'ai' && g.phase === 'select' && g.selector === 1) { el.textContent = 'Thinking'; el.classList.add('paused'); return; }
     if (g.phase === 'bid' && s.stage.revealing) { el.textContent = 'Revealing'; el.classList.add('paused'); return; }
     if (!s.deadline) { el.textContent = 'Paused'; el.classList.add('paused'); return; }
     const left = Math.max(0, Math.ceil((s.deadline - Date.now()) / 1000));
@@ -623,7 +661,7 @@ function amActing() {
 function mySealed() {
   const g = game();
   const st = app.session.stage;
-  if (app.mode === 'local') return false;
+  if (app.mode === 'local' || app.mode === 'ai') return false;
   return !!(st.commits[app.me] || st.auto[app.me] || (app.secret && app.secret.round === g.round));
 }
 
@@ -632,7 +670,7 @@ function mySealed() {
 // own on their bidding screen.
 function canSee(p) {
   const g = game();
-  return g?.phase === 'over' || (isOnline() && p === app.me);
+  return g?.phase === 'over' || ((isOnline() || app.mode === 'ai') && p === app.me);
 }
 
 function renderPlayer(p) {
@@ -644,12 +682,13 @@ function renderPlayer(p) {
   const avail = visible ? E.available(g, p) : null;
   const st = s.stage;
   const chips = [];
+  if (app.mode === 'ai' && p === 1) chips.push(`<span class="chip">${esc(app.settings.aiLevel)}</span>`);
   if (g.phase !== 'over') chips.push(p === g.selector ? '<span class="chip gold">Selector</span>' : '');
   let status = '';
   if (g.phase === 'bid') {
     if (st.auto[p] && visible) status = '<span class="chip red">Auto bid</span>';
     else if (st.auto[p]) status = '<span class="chip cyan">Bid sealed</span>';
-    else if (app.mode === 'local') status = app.localBids[p] ? '<span class="chip cyan">Bid sealed</span>' : (st.turn === p ? '<span class="chip">Bidding</span>' : '<span class="chip">Waiting</span>');
+    else if (app.mode === 'local' || app.mode === 'ai') status = app.localBids[p] ? '<span class="chip cyan">Bid sealed</span>' : (st.turn === p ? '<span class="chip">Bidding</span>' : '<span class="chip">Waiting</span>');
     else status = st.commits[p] ? '<span class="chip cyan">Bid sealed</span>' : '<span class="chip">Bidding…</span>';
   } else if (g.phase === 'over' && g.result) {
     if (g.result.winner === p) status = '<span class="chip gold">Winner</span>';
@@ -657,7 +696,7 @@ function renderPlayer(p) {
   }
   const active = (g.phase === 'select' && p === g.selector) || (g.phase === 'bid' && app.mode === 'local' && st.turn === p);
   el.classList.toggle('active', active);
-  const you = isOnline() && p === app.me ? '<span class="you-tag">you</span>' : '';
+  const you = (isOnline() || app.mode === 'ai') && p === app.me ? '<span class="you-tag">you</span>' : '';
   el.setAttribute('aria-label', `${pl.name}, ${pl.color} stones, ${visible ? `${avail} points available` : 'points hidden'}`);
   const points = visible
     ? `<span class="points">${avail}</span><span class="points-label">points</span>`
@@ -791,7 +830,7 @@ function renderPhase() {
       footer = `<div class="phase-actions"><button class="btn btn-primary" type="button" data-action="show-result">Show result</button></div>`;
     } else {
       const nextSel = 1 - g.selector;
-      const canGo = app.mode === 'local' || app.me === nextSel;
+      const canGo = !isOnline() || app.me === nextSel;
       footer = `<p>Next selector: <strong>${esc(playerName(nextSel))}</strong></p>
         <div class="phase-actions">${canGo
           ? `<button class="btn btn-primary" type="button" data-action="next">Start round ${g.round + 1}</button>`
@@ -1043,6 +1082,7 @@ document.addEventListener('submit', (e) => {
   setFormError('');
   if (form.dataset.form === 'host') createOnline(form);
   if (form.dataset.form === 'local') startLocal(form);
+  if (form.dataset.form === 'ai') startAI(form);
 });
 
 // Arrow keys move around the board (one tab stop for the whole grid).
@@ -1067,7 +1107,7 @@ window.addEventListener('resize', sizeMarks);
 
 setInterval(() => {
   if (!app.session) return;
-  if (app.mode === 'local' || app.mode === 'host') checkTimeout();
+  if (app.mode === 'local' || app.mode === 'ai' || app.mode === 'host') checkTimeout();
   renderTimer();
   // Refresh the selection panel once when the selector's clock runs out.
   const g = game();

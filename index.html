@@ -44,6 +44,7 @@
       <section class="setup card">
         <div class="tabs" role="tablist" aria-label="Game mode">
           <button class="tab" type="button" role="tab" id="tabOnline" aria-controls="panelOnline" data-action="tab" data-tab="online">Play online</button>
+          <button class="tab" type="button" role="tab" id="tabAi" aria-controls="panelAi" data-action="tab" data-tab="ai">Vs computer</button>
           <button class="tab" type="button" role="tab" id="tabLocal" aria-controls="panelLocal" data-action="tab" data-tab="local">Same device</button>
         </div>
 
@@ -80,6 +81,38 @@
             <button class="btn btn-secondary" type="button" data-action="join">Join game</button>
           </div>
           <p class="form-error" id="onlineError" role="alert"></p>
+        </form>
+
+        <form class="tab-panel" id="panelAi" role="tabpanel" aria-labelledby="tabAi" data-form="ai" hidden>
+          <label class="field">
+            <span>Your name</span>
+            <input type="text" name="name" maxlength="20" autocomplete="nickname" placeholder="You">
+          </label>
+          <fieldset class="field">
+            <legend>Computer</legend>
+            <div class="segmented">
+              <label><input type="radio" name="level" value="easy"><span>Easy</span></label>
+              <label><input type="radio" name="level" value="medium" checked><span>Medium</span></label>
+              <label><input type="radio" name="level" value="hard"><span>Hard</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="field">
+            <legend>Board size</legend>
+            <div class="segmented">
+              <label><input type="radio" name="size" value="13"><span>13 × 13</span></label>
+              <label><input type="radio" name="size" value="15" checked><span>15 × 15</span></label>
+              <label><input type="radio" name="size" value="19"><span>19 × 19</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="field">
+            <legend>Your stones</legend>
+            <div class="segmented">
+              <label><input type="radio" name="color" value="random" checked><span>Random</span></label>
+              <label><input type="radio" name="color" value="black"><span>Black</span></label>
+              <label><input type="radio" name="color" value="white"><span>White</span></label>
+            </div>
+          </fieldset>
+          <button class="btn btn-primary" type="submit">Start game</button>
         </form>
 
         <form class="tab-panel" id="panelLocal" role="tabpanel" aria-labelledby="tabLocal" data-form="local" hidden>

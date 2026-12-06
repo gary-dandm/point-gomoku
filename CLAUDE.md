@@ -3,7 +3,7 @@
 A two-player bidding gomoku game in the browser. Each round the selector picks three
 consecutive empty points, both players bid in secret, and the higher bid places each stone.
 Exactly five in a row wins. It can be played online (browser to browser over WebRTC) or on
-one device (hot-seat). It's a static site with no server, no build step and no dependencies
+one device (hot-seat), or against the computer (Easy, Medium, Hard). It's a static site with no server, no build step and no dependencies
 beyond PeerJS from a CDN.
 
 Personal project of Gary's, under his own GitHub account (`gary-dandm`), not D-M-Creative.
@@ -19,6 +19,7 @@ The original brief is `docs/spec.txt`.
 | What each player may see (guest view redaction, end-of-game replay check) | `js/privacy.js` |
 | Online connection (PeerJS host/guest, reconnects, room code) | `js/net.js` |
 | Game flow, timers, online sync, all rendering and events | `js/app.js` |
+| Computer opponent (cell values, selection, bids, Hard's tuning in `TUNE`) | `js/ai.js` |
 | Sound effects (synthesised, no files) | `js/sound.js` |
 | Page structure, start screen, dialogs, rules text | `index.html` |
 | Colours, sizes, spacing, animation (all variables in `:root`) | `css/style.css` |
@@ -52,6 +53,24 @@ The original brief is `docs/spec.txt`.
   deadlines (epoch ms), so a refresh keeps the clock. A host refresh reclaims the same PeerJS id
   (`point-gomoku-v1-<code>`, retried while the old socket expires) and the guest's retry loop
   finds it again. The guest is recognised by a token, so a third person can't take the seat.
+- **Vs computer (`mode: 'ai'`).** The human is player 0 and the computer player 1. It uses the
+  same-device flow without the pass screen. The computer seals its bids in `applySelect`, before
+  the human's exist, into `app.localBids[1]`. When it's the computer's turn to select,
+  `scheduleComputer` picks after a short "thinking" pause. `js/ai.js` reads only public facts:
+  the board, its own points and bids, winners and tie reasons. It never reads the human's hidden
+  numbers.
+- **How the computer plays.** `cellValue` rates an empty point by the runs it would make. Exactly
+  five is a win, six or more scores zero, and lines with no room for five are dead. Selection
+  never offers a point that completes the opponent's five, because the selector controls what
+  comes up. Easy bids near the minimum at random. Medium spreads points by importance (gain plus
+  denial) and goes all in to win or block. Hard guesses the opponent's bids from the same
+  importance and searches every legal split. It bounds the opponent's points from public facts
+  (`opponentMaxPoints`), offers its winning point only when sure to outbid any block, and saves
+  points while a threat waits (`TUNE.pendingSave`).
+- **Self-play results (6 Dec 2026).** 200 games each: Medium beats Easy 100%, Hard beats Easy
+  100%, and Hard beats Medium about 3 to 1 with `pendingSave: 8`. To retune, play the levels
+  against each other in Node with `chooseSelection` and `chooseBids`. `test/ai.test.js` plays
+  full games to check moves are always legal and the opponent bound is never too low.
 - **Hot-seat.** Bids are taken one after the other behind a "pass the device" screen. Each
   player's 60 s starts when they reveal their screen, not when the round starts.
 
@@ -73,7 +92,7 @@ Decided 6 Dec 2026, by default and stated to Gary:
 
 ## Testing
 
-- `npm test` runs the rules, sealed-bid and privacy tests (18, all passing on 6 Dec 2026).
+- `npm test` runs the rules, sealed-bid, privacy and AI tests (23, all passing on 6 Dec 2026).
 - For a browser test, `npm run serve`, then open http://localhost:8080. ES modules don't load
   from `file://`.
 - Headless Chromium can't open a WebRTC channel between two contexts unless it's launched with
@@ -94,7 +113,8 @@ Decided 6 Dec 2026, by default and stated to Gary:
 
 ## Open
 
-- [ ] AI opponent (Easy / Medium / Hard). Deferred. The brief marks it optional.
+- [ ] Hard is cautious against a player who never saves points: it waits until it's sure to win a
+  threat. It could learn the opponent's habits from past rounds.
 - [ ] 19×19 on a phone: intersections are about 18 px apart. A zoom or tap-to-confirm may be needed.
 
 ## Deploy
