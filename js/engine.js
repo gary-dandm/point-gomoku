@@ -174,6 +174,8 @@ export function resolveRound(state, bids, auto = [false, false]) {
     board[cellIndex(state.size, r, c)] = w + 1;
     return w;
   });
+  // Why each slot went the way it did. Public: shown in the reveal.
+  const reasons = state.selection.map((_, i) => (bids[0][i] === bids[1][i] ? 'tie' : 'higher'));
   const roundSpent = bids.map((b) => b[0] + b[1] + b[2]);
   const unspent = [avail[0] - roundSpent[0], avail[1] - roundSpent[1]];
   const carry = unspent.map(carryover);
@@ -185,6 +187,7 @@ export function resolveRound(state, bids, auto = [false, false]) {
     bids: [bids[0].slice(), bids[1].slice()],
     auto: auto.slice(),
     winners,
+    reasons,
     avail,
     unspent,
     carry,

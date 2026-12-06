@@ -353,6 +353,19 @@ input[type="text"]:focus, select:focus, .bid-input:focus { border-color: var(--g
 .points { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--fs-points); font-weight: 900; line-height: 1; }
 .points-label { color: var(--muted); font-size: var(--fs-s); }
 .player-sub { color: var(--muted); font-size: var(--fs-s); margin: 0; }
+.points.hidden-points { color: var(--faint); }
+.private-note { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--panel-3); }
+.private-note p { font-size: var(--fs-s); }
+.private-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); color: var(--text) !important; }
+.private-total strong { font-family: var(--font-num); font-size: var(--fs-xl); font-weight: 900; color: var(--gold-hi); }
+.private-total span { color: var(--muted); }
+.won-name { font-family: var(--font); font-size: var(--fs-s); font-weight: 700; }
+.reason { display: block; margin-top: var(--space-1); font-family: var(--font); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.reason.tie { color: var(--amber); }
+.nowrap { white-space: nowrap; }
+.reason.inline { display: inline; margin: 0 0 0 var(--space-1); }
+.rule-note { padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: rgba(245, 165, 36, 0.1); font-size: var(--fs-s); }
+.rule-note strong { color: var(--amber); }
 .player-status { min-height: 1.6em; }
 
 .stone-icon { width: 22px; height: 22px; border-radius: 50%; flex: none; }

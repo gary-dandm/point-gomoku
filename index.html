@@ -120,6 +120,7 @@
           <li>Both players get <strong>10 fresh points</strong> and bid at least 1 on each slot, in secret.</li>
           <li>The <strong>higher bid</strong> places a stone. Ties go to the player who did not select.</li>
           <li><strong>Half your unspent points</strong>, rounded down, carry into the next round.</li>
+          <li>Only the winner of each slot is shown. <strong>Your bids and points stay private</strong> until the game ends.</li>
           <li>The selector swaps every round. <strong>Exactly five</strong> in a row wins. Six or more does not.</li>
         </ol>
         <button class="btn btn-secondary" type="button" data-action="rules">Full rules</button>
@@ -178,8 +179,8 @@
         <ol>
           <li><strong>Select.</strong> The selector picks three empty points that sit next to each other in one straight line, across, down or diagonally. They have 90 seconds. If the clock runs out, the game waits until they choose.</li>
           <li><strong>Bid.</strong> Both players receive 10 fresh points plus any carryover. Each player bids a whole number of at least 1 on every slot, so the most you can put on one slot is your total minus 2. You do not have to spend everything. Bids stay hidden until both are in. Each player has 60 seconds. If time runs out, you bid 1 per slot and the rest is shared evenly, with any remainder on Slot 1.</li>
-          <li><strong>Reveal.</strong> Both sets of bids are shown together. The higher bid places a stone on each slot. A tie goes to the player who did not select this round.</li>
-          <li><strong>Carryover.</strong> Half of your unspent points, rounded down, carry into the next round. 4 unspent carries 2. 5 unspent also carries 2.</li>
+          <li><strong>Reveal.</strong> The higher bid places a stone on each slot, and a tie goes to the player who did not select this round. Only who won each slot is shown. The bid amounts stay secret.</li>
+          <li><strong>Carryover.</strong> Half of your unspent points, rounded down, carry into the next round. 4 unspent carries 2. 5 unspent also carries 2. Your points, spend and carryover are only ever shown to you.</li>
           <li><strong>Swap.</strong> The other player selects next round.</li>
         </ol>
         <h3>Winning</h3>
@@ -189,7 +190,8 @@
           <li>Stones never move and are never removed.</li>
           <li>There are no forbidden moves. Double threes and double fours are allowed.</li>
           <li>You may bid on a point even if winning it helps your opponent.</li>
-          <li>Online, bids are sealed: each side sends a fingerprint of its bids first, then the bids themselves, so nobody can see or change bids early.</li>
+          <li>When the game ends, every bid and both players' spending are revealed.</li>
+          <li>Online, bids are sealed: each side sends a fingerprint of its bids before anything is revealed. At the end of the game each side checks the other's bids against those fingerprints, so nobody can change a bid after the fact.</li>
         </ul>
       </div>
       <div class="dialog-actions"><button class="btn btn-primary" value="close">Got it</button></div>

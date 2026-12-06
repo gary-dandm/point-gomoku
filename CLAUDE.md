@@ -16,12 +16,13 @@ The original brief is `docs/spec.txt`.
 | Rules (selection, bids, ties, carryover, win check, draws) | `js/engine.js` (pure functions, no DOM) |
 | Round timings (90 s select, 60 s bid), fresh points (10) | constants at the top of `js/engine.js` |
 | Sealed bids (commit and reveal hashing) | `js/commit.js` |
+| What each player may see (guest view redaction, end-of-game replay check) | `js/privacy.js` |
 | Online connection (PeerJS host/guest, reconnects, room code) | `js/net.js` |
 | Game flow, timers, online sync, all rendering and events | `js/app.js` |
 | Sound effects (synthesised, no files) | `js/sound.js` |
 | Page structure, start screen, dialogs, rules text | `index.html` |
 | Colours, sizes, spacing, animation (all variables in `:root`) | `css/style.css` |
-| Unit tests | `test/engine.test.js` (`npm test`, Node's built-in runner) |
+| Unit tests | `test/*.test.js` (`npm test`, Node's built-in runner) |
 | PeerJS version | `<script>` tag in `index.html` (pinned to 1.5.5) |
 
 ## How it works
@@ -31,10 +32,22 @@ The original brief is `docs/spec.txt`.
   change. The guest sends intents (`select`, `commit`, `reveal`, `next`, `rematch`) and renders
   what it gets. The host is always player index 0 and the guest index 1; colours are separate.
 - **Sealed bids.** Each player sends `sha256(round|player|bids|salt)` first. Only once both
-  hashes are in does each side reveal. The host checks the guest's reveal against its hash
-  (a mismatch means automatic bids). The guest checks the host's reveal from `session.lastProof`
-  and that its own bids were used unchanged (a mismatch shows a warning banner). The player index
-  in the hash stops one side copying the other's hash to force ties.
+  hashes are in does the guest reveal to the host. The host checks the guest's reveal against
+  its hash (a mismatch means automatic bids). The host keeps `session.proofs` (commits and
+  salts for every round). The guest checks each round that its own bids were used unchanged. At
+  game over it replays the whole game with `verifyGame` against the host's commitments, and the
+  result shows as "Sealed bids" on the end screen. The player index in the hash stops one side
+  copying the other's hash to force ties.
+- **Privacy (Gary, 6 Dec 2026).** Points, spend, carryover and bids are private to their owner
+  until the game ends. The reveal shows only who won each slot, then everything is revealed at
+  the end. Online, the host sends `viewFor(session, 1)`, which blanks the host's numbers and
+  holds back the proofs until game over, so even devtools on the guest's side shows nothing. The
+  host's browser necessarily holds the guest's bids, because it resolves the round. On one
+  device the cards show "?" and each player sees their own numbers only on their bidding screen,
+  behind the pass screen.
+- **Slot reasons (Gary, 6 Dec 2026).** Each round record has public `reasons` ('higher' or 'tie'
+  per slot). The reveal labels each slot, and a tie also gets a "Tie rule" note. Trade-off,
+  accepted: a tie label tells each player the opponent's exact bid on that slot.
 - **Persistence.** Everything is in `localStorage` key `point-gomoku:v1`. Timers are stored as
   deadlines (epoch ms), so a refresh keeps the clock. A host refresh reclaims the same PeerJS id
   (`point-gomoku-v1-<code>`, retried while the old socket expires) and the guest's retry loop
@@ -60,7 +73,7 @@ Decided 6 Dec 2026, by default and stated to Gary:
 
 ## Testing
 
-- `npm test` runs the rules and sealed-bid tests (14, all passing on 6 Dec 2026).
+- `npm test` runs the rules, sealed-bid and privacy tests (18, all passing on 6 Dec 2026).
 - For a browser test, `npm run serve`, then open http://localhost:8080. ES modules don't load
   from `file://`.
 - Headless Chromium can't open a WebRTC channel between two contexts unless it's launched with
@@ -73,8 +86,10 @@ Decided 6 Dec 2026, by default and stated to Gary:
   there's no TURN relay. The fix is option 3 from the original discussion: a Cloudflare Worker
   with Durable Objects holding each room. Only `js/net.js` and the host/guest split would change.
 - PeerJS's public signalling server (0.peerjs.com) is a free service with no guarantees.
-- Hot-seat bids sit in `localStorage` until both are in, so anyone with devtools could read them.
+- Hot-seat bids and numbers sit in `localStorage`, so anyone with devtools could read them.
   That's acceptable for players sharing one device.
+- The host's devtools could show the guest's bids and points during play. Fixing that needs a
+  server (option 3) or a secure-comparison protocol.
 - If the host closes the tab, the game pauses until they come back.
 
 ## Open
@@ -84,9 +99,12 @@ Decided 6 Dec 2026, by default and stated to Gary:
 
 ## Deploy
 
-GitHub Pages from the `main` branch root of `gary-dandm/point-gomoku`. Pages also serves the
-non-game files (CLAUDE.md, tests, docs). Nothing in them is sensitive.
+GitHub Pages from the `main` branch root of `gary-dandm/point-gomoku` (public repo), live at
+https://gary-dandm.github.io/point-gomoku/. Pushing to `main` redeploys in about a minute.
+Pages also serves the non-game files (CLAUDE.md, tests, docs). Nothing in them is sensitive.
+First pushed and Pages enabled 6 Dec 2026.
 
 ## Ship
 
 - check: `node --test`
+- after: `curl -s -o /dev/null -w "%{http_code}\n" https://gary-dandm.github.io/point-gomoku/`

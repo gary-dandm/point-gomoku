@@ -5,6 +5,7 @@
 import * as E from './engine.js';
 import { commitBids, verifyCommit, randomSalt } from './commit.js';
 import { HostLink, GuestLink, makeCode, cleanCode, peerAvailable } from './net.js';
+import { viewFor, verifyGame } from './privacy.js';
 import { sfx, isMuted, setMuted } from './sound.js';
 
 const STORE = 'point-gomoku:v1';
@@ -26,11 +27,12 @@ function blankApp() {
     myName: '',
     localNames: ['', ''],
     settings: { size: 15, color: 'random' },
-    session: null, // { id, game, deadline, stage, lastProof } shared with the guest
+    session: null, // { id, game, deadline, stage, proofs } (the guest gets viewFor(session, 1))
     secret: null, // this player's sealed bids for the current round
     hostPrivate: { reveals: [null, null] }, // host only, never sent
     localBids: [null, null], // same-device bids, never sent
     verifiedRound: 0,
+    gameCheck: null, // online, at game over: 'ok' | 'fail'
   };
 }
 
@@ -75,7 +77,7 @@ function commit() {
 function broadcast() {
   if (!ui.link || !app.session) return;
   const deadlineIn = app.session.deadline ? app.session.deadline - Date.now() : null;
-  ui.link.send({ t: 'sync', session: app.session, deadlineIn });
+  ui.link.send({ t: 'sync', session: viewFor(app.session, 1), deadlineIn });
 }
 
 // ---------------------------------------------------------------- Authority actions
@@ -89,12 +91,13 @@ function startGame(names) {
     game: E.createGame({ size, names, colors, firstSelector: Math.random() < 0.5 ? 0 : 1 }),
     deadline: Date.now() + E.SELECT_SECONDS * 1000,
     stage: freshStage(),
-    lastProof: null,
+    proofs: [],
   };
   app.secret = null;
   app.hostPrivate = { reveals: [null, null] };
   app.localBids = [null, null];
   app.verifiedRound = 0;
+  app.gameCheck = null;
   ui.draft = [];
   ui.viewBoard = false;
   ui.animatedRound = null;
@@ -182,9 +185,9 @@ function maybeResolve() {
 function resolveWith(bids, salts) {
   const g = game();
   const st = app.session.stage;
-  app.session.lastProof = app.mode === 'host'
-    ? { round: g.round, commits: st.commits.slice(), salts, auto: st.auto.slice() }
-    : null;
+  if (app.mode === 'host') {
+    app.session.proofs = [...(app.session.proofs || []), { round: g.round, commits: st.commits.slice(), salts, auto: st.auto.slice() }];
+  }
   app.session.game = E.resolveRound(g, bids, st.auto);
   app.session.stage = freshStage();
   app.session.deadline = null;
@@ -322,6 +325,7 @@ async function onGuestMessage(msg) {
     // New game (first sync or a rematch): drop anything from the old one.
     app.secret = null;
     app.verifiedRound = 0;
+    app.gameCheck = null;
     ui.viewBoard = false;
     ui.warn = '';
     ui.animatedRound = msg.session.game.last?.round ?? null;
@@ -343,18 +347,23 @@ async function onGuestMessage(msg) {
   render();
 }
 
-// Guest: check the host revealed the bids it sealed, and used ours unchanged.
+// Guest: after each round, check the host used our bids unchanged. At game over the host's
+// bids are revealed with their salts, so replay the whole game against its commitments.
 async function verifyHostReveal() {
   const s = app.session;
   const g = s?.game;
-  const proof = s?.lastProof;
-  if (!proof || !g?.last || g.last.round !== proof.round || proof.round === app.verifiedRound) return;
-  let ok = true;
-  if (!proof.auto[0]) ok = await verifyCommit(proof.commits[0], proof.round, 0, g.last.bids[0], proof.salts[0]);
-  if (app.secret?.round === proof.round && !proof.auto[1]) ok = ok && g.last.bids[1].join() === app.secret.bids.join();
-  app.verifiedRound = proof.round;
-  if (app.secret?.round === proof.round) app.secret = null;
-  if (!ok) ui.warn = "The host's revealed bids do not match what they sealed. The result of this round may not be fair.";
+  const L = g?.last;
+  if (L && L.round !== app.verifiedRound) {
+    if (app.secret?.round === L.round && !L.auto[1] && L.bids[1]?.join() !== app.secret.bids.join()) {
+      ui.warn = 'The host did not use the bids you sealed this round. The result may not be fair.';
+    }
+    if (app.secret?.round === L.round) app.secret = null;
+    app.verifiedRound = L.round;
+  }
+  if (g?.phase === 'over' && !app.gameCheck) {
+    app.gameCheck = (await verifyGame(g, s.proofs, 0)) ? 'ok' : 'fail';
+    if (app.gameCheck === 'fail') ui.warn = "The host's revealed bids do not match what they sealed. This result may not be fair.";
+  }
 }
 
 function createOnline(form) {
@@ -618,18 +627,28 @@ function mySealed() {
   return !!(st.commits[app.me] || st.auto[app.me] || (app.secret && app.secret.round === g.round));
 }
 
+// Points, spend, carryover and bids are private to their owner until the game ends.
+// On a shared device nobody's numbers are on the main screen; each player sees their
+// own on their bidding screen.
+function canSee(p) {
+  const g = game();
+  return g?.phase === 'over' || (isOnline() && p === app.me);
+}
+
 function renderPlayer(p) {
   const g = game();
   const s = app.session;
   const el = $(`#player${p}`);
   const pl = g.players[p];
-  const avail = E.available(g, p);
+  const visible = canSee(p);
+  const avail = visible ? E.available(g, p) : null;
   const st = s.stage;
   const chips = [];
   if (g.phase !== 'over') chips.push(p === g.selector ? '<span class="chip gold">Selector</span>' : '');
   let status = '';
   if (g.phase === 'bid') {
-    if (st.auto[p]) status = '<span class="chip red">Auto bid</span>';
+    if (st.auto[p] && visible) status = '<span class="chip red">Auto bid</span>';
+    else if (st.auto[p]) status = '<span class="chip cyan">Bid sealed</span>';
     else if (app.mode === 'local') status = app.localBids[p] ? '<span class="chip cyan">Bid sealed</span>' : (st.turn === p ? '<span class="chip">Bidding</span>' : '<span class="chip">Waiting</span>');
     else status = st.commits[p] ? '<span class="chip cyan">Bid sealed</span>' : '<span class="chip">Bidding…</span>';
   } else if (g.phase === 'over' && g.result) {
@@ -639,14 +658,20 @@ function renderPlayer(p) {
   const active = (g.phase === 'select' && p === g.selector) || (g.phase === 'bid' && app.mode === 'local' && st.turn === p);
   el.classList.toggle('active', active);
   const you = isOnline() && p === app.me ? '<span class="you-tag">you</span>' : '';
-  el.setAttribute('aria-label', `${pl.name}, ${pl.color} stones, ${avail} points available`);
+  el.setAttribute('aria-label', `${pl.name}, ${pl.color} stones, ${visible ? `${avail} points available` : 'points hidden'}`);
+  const points = visible
+    ? `<span class="points">${avail}</span><span class="points-label">points</span>`
+    : '<span class="points hidden-points" aria-hidden="true">?</span><span class="points-label">points hidden</span>';
+  const sub = visible
+    ? `+${g.carry[p]} carried · ${g.spent[p]} spent`
+    : (app.mode === 'local' ? 'Private to each player' : 'Hidden until the game ends');
   el.innerHTML = `
     <div class="player-head">
       <span class="stone-icon ${pl.color}" aria-hidden="true"></span>
       <span class="player-name">${esc(pl.name)}</span>${you}
     </div>
-    <div class="points-row"><span class="points">${avail}</span><span class="points-label">points</span></div>
-    <p class="player-sub">+${g.carry[p]} carried · ${g.spent[p]} spent</p>
+    <div class="points-row">${points}</div>
+    <p class="player-sub">${sub}</p>
     <div class="player-status">${chips.join('')} ${status}</div>`;
 }
 
@@ -744,18 +769,23 @@ function renderPhase() {
 
   if (g.phase === 'reveal' || g.phase === 'over') {
     const L = g.last;
+    const cols = [0, 1].filter(canSee);
+    const over = g.phase === 'over';
     const rows = L.selection.map(([r, c], i) => {
       const w = L.winners[i];
       const d = (j) => `style="--d:${i * 120 + j * 60}ms"`;
+      const bidCells = cols.map((p, j) => `<td class="${w === p ? 'won' : 'lost'}" ${d(j + 1)}>${L.bids[p][i]}</td>`).join('');
       return `<tr>
         <td ${d(0)}>Slot ${i + 1} <span class="slot-coord">${E.coordName(r, c)}</span></td>
-        <td class="${w === 0 ? 'won' : 'lost'}" ${d(1)}>${L.bids[0][i]}</td>
-        <td class="${w === 1 ? 'won' : 'lost'}" ${d(2)}>${L.bids[1][i]}</td>
-        <td ${d(3)}><span class="stone-icon small ${g.players[w].color}" aria-label="${esc(playerName(w))}"></span></td>
+        ${bidCells}
+        <td ${d(cols.length + 1)}><span class="stone-icon small ${g.players[w].color}" aria-hidden="true"></span> <span class="won-name">${esc(playerName(w))}</span>${reasonChip(L, i)}</td>
       </tr>`;
     }).join('');
-    const tie = L.selection.some((_, i) => L.bids[0][i] === L.bids[1][i]);
-    const carry = [0, 1].map((p) => `<li><span>${esc(playerName(p))}${L.auto[p] ? ' (auto)' : ''}</span><span>Unspent: <strong>${L.unspent[p]}</strong> → Carryover: <strong>${L.carry[p]}</strong></span></li>`).join('');
+    const heads = cols.map((p) => `<th>${over ? esc(g.players[p].name) : 'Your bid'}</th>`).join('');
+    const tie = L.selection.some((_, i) => slotReason(L, i) === 'tie');
+    const carry = cols.map((p) => `<li><span>${over ? esc(playerName(p)) : 'You'}${L.auto[p] ? ' (auto)' : ''}</span><span>Unspent: <strong>${L.unspent[p]}</strong> → Carryover: <strong>${L.carry[p]}</strong></span></li>`).join('');
+    const privacy = over ? ''
+      : `<p>${cols.length ? 'Your opponent\'s bids and points stay hidden until the game ends.' : 'Bids, points and carryover stay private. Each player sees their own on their bidding screen.'}</p>`;
     let footer;
     if (g.phase === 'over') {
       footer = `<div class="phase-actions"><button class="btn btn-primary" type="button" data-action="show-result">Show result</button></div>`;
@@ -770,11 +800,12 @@ function renderPhase() {
     el.innerHTML = `
       <p class="eyebrow">Round ${L.round} reveal</p>
       <table class="reveal-table">
-        <thead><tr><th>Slot</th><th>${esc(g.players[0].name)}</th><th>${esc(g.players[1].name)}</th><th>Won</th></tr></thead>
+        <thead><tr><th>Slot</th>${heads}<th>Won by</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      ${tie ? `<p>Ties go to ${esc(playerName(1 - L.selector))}, who did not select.</p>` : ''}
-      <ul class="carry-list">${carry}</ul>
+      ${tie ? `<p class="rule-note"><strong>Tie rule:</strong> equal bids go to the player who did not select, so ${esc(playerName(1 - L.selector))} took the tied slot${L.selection.filter((_, i) => slotReason(L, i) === 'tie').length > 1 ? 's' : ''}.</p>` : ''}
+      ${carry ? `<ul class="carry-list">${carry}</ul>` : ''}
+      ${privacy}
       ${footer}`;
   }
 }
@@ -799,6 +830,7 @@ function renderBidForm(el, p, avail) {
   el.innerHTML = `
     <p class="eyebrow">Bidding${app.mode === 'local' ? ` · ${esc(playerName(p))}` : ''}</p>
     <h2>Bid at least 1 on each slot</h2>
+    ${privateSummary(p, avail)}
     <div class="bid-slots">${slots}</div>
     <div class="remaining ${remaining < 0 ? 'over' : ''}">
       <span>Remaining<br><span class="remaining-note">Half of what is left carries over</span></span>
@@ -806,6 +838,31 @@ function renderBidForm(el, p, avail) {
     </div>
     <p class="bid-error" role="alert">${check.ok ? '' : esc(check.error)}</p>
     <button class="btn btn-primary btn-block" type="button" data-action="confirm-bids" ${check.ok ? '' : 'disabled'}>Confirm bids</button>`;
+}
+
+// 'tie' | 'higher' | null. Older saves have no reasons; work them out when both bids are known.
+function slotReason(L, i) {
+  if (L.reasons) return L.reasons[i];
+  if (L.bids[0]?.[i] != null && L.bids[1]?.[i] != null) return L.bids[0][i] === L.bids[1][i] ? 'tie' : 'higher';
+  return null;
+}
+
+function reasonChip(L, i) {
+  const why = slotReason(L, i);
+  if (why === 'tie') return '<span class="reason tie">Tie · non-selector wins</span>';
+  if (why === 'higher') return '<span class="reason">Higher bid</span>';
+  return '';
+}
+
+// The bidder's own numbers, shown only on their bidding screen.
+function privateSummary(p, avail) {
+  const g = game();
+  const L = g.last;
+  let html = `<p class="private-total"><strong>${avail}</strong> points this round <span>${E.FRESH_POINTS} fresh + ${g.carry[p]} carried</span></p>`;
+  if (L && L.unspent[p] != null) {
+    html += `<p>Last round: spent ${L.avail[p] - L.unspent[p]}, <span class="nowrap">unspent ${L.unspent[p]} → carried ${L.carry[p]}</span></p>`;
+  }
+  return `<div class="private-note">${html}</div>`;
 }
 
 function renderPass() {
@@ -842,24 +899,33 @@ function openEnd() {
     <div><dt>Rounds</dt><dd>${g.round}</dd></div>
     <div><dt>${esc(g.players[0].name)} spent</dt><dd>${g.spent[0]} pts</dd></div>
     <div><dt>${esc(g.players[1].name)} spent</dt><dd>${g.spent[1]} pts</dd></div>
-    <div><dt>Winning line</dt><dd>${esc(line)}</dd></div>`;
+    <div><dt>Winning line</dt><dd>${esc(line)}</dd></div>
+    ${isOnline() ? `<div><dt>Sealed bids</dt><dd>${sealedCheckText()}</dd></div>` : ''}`;
   $('#endSize').value = String(app.settings.size);
   $('#endSizeField').hidden = app.mode === 'guest';
   $('#rematchBtn').textContent = app.mode === 'guest' ? 'Ask for a rematch' : 'Play again';
   openDialog('endDialog');
 }
 
+function sealedCheckText() {
+  if (app.mode === 'host') return ui.warn ? 'Problem found' : 'All verified';
+  return { ok: 'All verified', fail: 'Mismatch found' }[app.gameCheck] || 'Checking…';
+}
+
 function renderHistory() {
   const g = game();
   if (!g?.history.length) { $('#historyBody').innerHTML = '<p class="history-empty">No rounds played yet.</p>'; return; }
+  const cols = [0, 1].filter(canSee);
+  const over = g.phase === 'over';
   $('#historyBody').innerHTML = g.history.slice().reverse().map((h) => {
     const pts = h.selection.map(([r, c]) => E.coordName(r, c)).join(' ');
-    const won = h.winners.map((w) => `<span class="stone-icon small ${g.players[w].color}"></span>`).join(' ');
+    const won = h.winners.map((w, i) => `<span class="stone-icon small ${g.players[w].color}" title="${slotReason(h, i) === 'tie' ? 'Tie' : 'Higher bid'}"></span>${slotReason(h, i) === 'tie' ? '<span class="reason tie inline">tie</span>' : ''}`).join(' ');
     return `<div class="history-row">
       <div class="h-top"><span>Round ${h.round}</span><span>${won}</span></div>
       <div>${esc(g.players[h.selector].name)} selected ${pts}</div>
-      <div>Bids: ${esc(g.players[0].name)} ${h.bids[0].join(' / ')}${h.auto[0] ? ' (auto)' : ''} · ${esc(g.players[1].name)} ${h.bids[1].join(' / ')}${h.auto[1] ? ' (auto)' : ''}</div>
-      <div>Carryover: ${h.carry[0]} and ${h.carry[1]}</div>
+      ${cols.length
+        ? cols.map((p) => `<div>${over ? esc(g.players[p].name) : 'Your bids'}: ${h.bids[p].join(' / ')}${h.auto[p] ? ' (auto)' : ''} · carryover ${h.carry[p]}</div>`).join('')
+        : '<div>Bids are private until the game ends.</div>'}
     </div>`;
   }).join('');
 }

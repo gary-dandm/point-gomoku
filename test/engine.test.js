@@ -71,6 +71,7 @@ test('higher bid wins each slot', () => {
 
 test('ties go to the player who was not the selector', () => {
   assert.deepEqual(E.resolveRound(bidGame(0), [[3, 3, 3], [3, 3, 3]]).last.winners, [1, 1, 1]);
+  assert.deepEqual(E.resolveRound(bidGame(0), [[3, 2, 1], [3, 1, 2]]).last.reasons, ['tie', 'higher', 'higher']);
   assert.deepEqual(E.resolveRound(bidGame(1), [[3, 3, 3], [3, 3, 3]]).last.winners, [0, 0, 0]);
 });
 
