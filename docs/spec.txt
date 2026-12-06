@@ -1,0 +1,145 @@
+Build a polished, responsive two-player web game called Point Gomoku (also known as Point Omok), inspired by the bidding gomoku game from The Devil’s Plan: Dead Again. Use a clean dark game-show aesthetic, clear turn indicators, and smooth animations. The game must be fully playable locally in the browser, with no account system required.
+Core concept
+Two players compete to create a line of exactly five of their own stones on a grid board. Unlike normal gomoku, players do not take turns freely placing stones. Instead, each round one player selects three board intersections, and both players secretly bid points for those intersections. The higher bidder wins each intersection and places their stone there.
+Game setup
+•	Support exactly 2 human players, with optional local hot-seat play.
+•	Player 1 uses black stones; Player 2 uses white stones.
+•	Use a 15 × 15 grid board by default.
+•	Provide an optional board-size setting of 13 × 13, 15 × 15, or 19 × 19.
+•	Randomly assign black/white at the start, or allow players to choose colors.
+•	Randomly determine the first selector.
+•	Each player begins with 0 carried-over points.
+Round flow
+Each round must follow this exact sequence:
+1.	Selector chooses three points
+•	The current selector must select exactly three empty intersections that are consecutive in a straight line.
+•	The line may be horizontal, vertical, or diagonal.
+•	The three intersections must be adjacent to one another on the board.
+•	The selector has 90 seconds to make the selection.
+•	If time expires, automatically select three valid consecutive empty intersections at random, or pause the game and require a selection—choose the latter for clarity.
+2.	Bidding phase
+•	Both players receive 10 fresh points at the start of every round.
+•	Each player must allocate a whole-number bid of at least 1 point to each of the three selected intersections.
+•	A player may allocate any remaining points freely among the three intersections.
+•	A player does not need to spend all 10 points.
+•	Bids are entered secretly: Player 1 cannot see Player 2’s bids until both have submitted.
+•	Provide a pass-device screen or hidden-input UI for local hot-seat play.
+•	Each player has 60 seconds to submit bids.
+•	If a player fails to submit in time, automatically assign 1 point to each intersection and distribute the remaining 7 points evenly, with any remainder added to the first intersection.
+3.	Bid resolution
+•	Reveal both players’ bids simultaneously.
+•	For each of the three intersections:
+•	The player with the higher bid places their stone there.
+•	If bids are tied, the player who was not the selector for that round places their stone there.
+•	Place all three stones at once, with a short reveal animation.
+•	Show which player won each intersection and the bid amounts.
+4.	Carryover
+•	After bids are resolved, calculate each player’s unspent points.
+•	Carry over half of the unspent points, rounded down, into the next round.
+•	Example: if a player has 4 unspent points, they carry over 2.
+•	If a player has 5 unspent points, they carry over 2.
+•	The carryover is added to the next round’s 10 fresh points.
+•	Display each player’s available points for the next round before bidding begins.
+5.	Selector rotation
+•	The selector role alternates every round.
+•	If Player 1 was selector in Round 1, Player 2 is selector in Round 2, and so on.
+Winning condition
+•	The first player to create a line of exactly five of their own stones wins.
+•	The line may be horizontal, vertical, or diagonal.
+•	A line of six or more stones does not count as a win.
+•	Check for a winning line immediately after all three stones in a round have been placed.
+•	If both players simultaneously create a five-in-a-row after the same round:
+•	The player with more five-in-a-row lines wins.
+•	If the number of completed five-in-a-row lines is equal, the round is a draw.
+•	Show the winning line with a clear highlight animation.
+•	Offer “Play again,” “Change board size,” and “View final board” options.
+Important rule details
+•	A player may bid on an intersection even if placing a stone there would help the opponent.
+•	Bids must be whole numbers; do not allow decimals, negative numbers, or zero bids.
+•	Each of the three intersections must receive at least 1 point from each player.
+•	The maximum a player can bid in one round is their current available points, but they must retain at least 1 point for each of the other two intersections.
+•	Stones may be placed on any empty selected intersection; there are no forbidden moves.
+•	Do not implement standard gomoku forbidden-move rules such as double-three or double-four restrictions.
+•	Once a stone is placed, it cannot be removed or moved.
+•	The game ends immediately when a valid five-in-a-row is detected after a round resolves.
+User interface
+Build the following screens and components:
+1.	Start screen
+•	Game title: “Point Gomoku.”
+•	Player-name inputs.
+•	Color assignment.
+•	Board-size selection.
+•	“Start Game” button.
+•	Brief rules summary and a “Full rules” modal.
+2.	Game board
+•	A crisp grid with visible intersections.
+•	Black and white stones clearly distinguishable.
+•	Highlight the three selectable intersections during the selection phase.
+•	Highlight the three active bidding intersections during bidding.
+•	Clearly mark the last three placed stones.
+•	Highlight a winning five-stone line in gold or another high-contrast color.
+3.	Selection phase
+•	Show: “Player X: select 3 consecutive empty intersections.”
+•	Show a 90-second countdown.
+•	Prevent selection of occupied intersections or non-consecutive points.
+•	Allow undoing a selection before confirmation.
+•	Require an explicit “Confirm selection” button.
+4.	Bidding phase
+•	Show the three selected intersections as Slot 1, Slot 2, and Slot 3.
+•	Show each player’s available points.
+•	Let each player enter a whole-number bid for each slot.
+•	Validate in real time:
+•	Each bid is at least 1.
+•	Total bids do not exceed available points.
+•	Show a live remaining-points counter.
+•	Hide the opponent’s bids until both players submit.
+•	Include a “Confirm bids” button and a 60-second countdown.
+5.	Reveal phase
+•	Reveal both players’ bids side by side.
+•	Show which player won each slot.
+•	Animate stones appearing on the board.
+•	Show carryover calculation clearly: “Unspent: X → Carryover: Y.”
+•	Show current score/status and next selector.
+6.	End screen
+•	Announce the winner or draw.
+•	Display the final board.
+•	Show round count, total points spent, and winning line.
+•	Provide rematch and settings options.
+Game state and persistence
+•	Maintain complete game state:
+•	Player names and colors
+•	Board contents
+•	Current round number
+•	Current selector
+•	Available points and carryover for each player
+•	Current selected intersections
+•	Current bids
+•	Round history
+•	Save the game automatically to browser local storage.
+•	Allow players to refresh the page and resume the game.
+•	Provide a “New game” confirmation before erasing an in-progress game.
+Optional enhancements
+Include these if straightforward, but do not let them interfere with the core rules:
+•	Sound effects for selection, bid reveal, stone placement, and victory.
+•	Undo only before a selection or bid is confirmed; never after resolution.
+•	A move-history panel showing each round’s selected points, bids, winners, and carryover.
+•	A simple AI opponent with three difficulty levels:
+•	Easy: mostly minimum bids with random allocation.
+•	Medium: prioritizes blocking opponent fours and extending own threes.
+•	Hard: evaluates threats, forks, and likely opponent bids before allocating points.
+•	Accessibility: keyboard navigation, sufficient color contrast, and screen-reader labels.
+Technical requirements
+•	Build it as a responsive web app using HTML, CSS, and JavaScript, or React if appropriate.
+•	Make it work well on both desktop and mobile.
+•	Use no server, database, or login requirement.
+•	Ensure game logic is separated from UI code and covered by unit tests for:
+•	Valid three-point selection
+•	Bid validation
+•	Higher-bid resolution
+•	Tie resolution
+•	Carryover rounding
+•	Exact-five win detection
+•	Six-or-more overline rejection
+•	Simultaneous five detection and tie-breaking
+Tone and presentation
+Make the interface feel strategic, suspenseful, and premium—like a high-stakes television game show. Use restrained dark colors, clear typography, subtle animations, and prominent point totals. Avoid clutter; the board, current phase, available points, and countdown should always be immediately visible.

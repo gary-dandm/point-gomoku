@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Point Gomoku</title>
+  <meta name="description" content="A two-player bidding gomoku game. Pick three points, bid in secret, and make exactly five in a row. Play online with a friend or on one device.">
+  <meta name="theme-color" content="#0a0c10">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231e2533'/%3E%3Ccircle cx='11' cy='16' r='7' fill='%23000' stroke='%23fff' stroke-opacity='.3'/%3E%3Ccircle cx='21' cy='16' r='7' fill='%23f2f4f7'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <button class="brand" type="button" data-action="home" aria-label="Point Gomoku, back to start">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span></span>
+        <span class="brand-name">Point Gomoku</span>
+      </button>
+      <div class="status-strip" id="statusStrip" hidden>
+        <span class="round-label" id="roundLabel"></span>
+        <span class="phase-label" id="phaseLabel"></span>
+        <span class="timer" id="timer" role="timer" aria-live="off"></span>
+      </div>
+      <nav class="top-actions" aria-label="Game menu">
+        <button class="icon-btn" type="button" data-action="history" id="historyBtn" hidden>History</button>
+        <button class="icon-btn" type="button" data-action="rules">Rules</button>
+        <button class="icon-btn" type="button" data-action="sound" id="soundBtn" aria-pressed="false">Sound on</button>
+        <button class="icon-btn" type="button" data-action="new-game" id="newGameBtn" hidden>New game</button>
+      </nav>
+    </header>
+
+    <div class="banner" id="banner" role="status" hidden></div>
+
+    <!-- Start -->
+    <main class="screen start" id="screenStart" hidden>
+      <section class="hero">
+        <p class="eyebrow">Bid. Place. Five in a row.</p>
+        <h1 class="title">Point Gomoku</h1>
+        <p class="lede">Each round one player picks three points in a row. Both of you bid in secret, and the higher bid takes each point. The first to make exactly five in a row wins.</p>
+      </section>
+
+      <section class="setup card">
+        <div class="tabs" role="tablist" aria-label="Game mode">
+          <button class="tab" type="button" role="tab" id="tabOnline" aria-controls="panelOnline" data-action="tab" data-tab="online">Play online</button>
+          <button class="tab" type="button" role="tab" id="tabLocal" aria-controls="panelLocal" data-action="tab" data-tab="local">Same device</button>
+        </div>
+
+        <form class="tab-panel" id="panelOnline" role="tabpanel" aria-labelledby="tabOnline" data-form="host">
+          <label class="field">
+            <span>Your name</span>
+            <input type="text" name="name" maxlength="20" autocomplete="nickname" placeholder="Player 1">
+          </label>
+          <fieldset class="field">
+            <legend>Board size</legend>
+            <div class="segmented">
+              <label><input type="radio" name="size" value="13"><span>13 × 13</span></label>
+              <label><input type="radio" name="size" value="15" checked><span>15 × 15</span></label>
+              <label><input type="radio" name="size" value="19"><span>19 × 19</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="field">
+            <legend>Your stones</legend>
+            <div class="segmented">
+              <label><input type="radio" name="color" value="random" checked><span>Random</span></label>
+              <label><input type="radio" name="color" value="black"><span>Black</span></label>
+              <label><input type="radio" name="color" value="white"><span>White</span></label>
+            </div>
+          </fieldset>
+          <button class="btn btn-primary" type="submit">Create game</button>
+
+          <div class="divider"><span>or join a friend</span></div>
+
+          <div class="join-row">
+            <label class="field">
+              <span>Game code</span>
+              <input type="text" name="code" id="joinCode" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. k7q2mz">
+            </label>
+            <button class="btn btn-secondary" type="button" data-action="join">Join game</button>
+          </div>
+          <p class="form-error" id="onlineError" role="alert"></p>
+        </form>
+
+        <form class="tab-panel" id="panelLocal" role="tabpanel" aria-labelledby="tabLocal" data-form="local" hidden>
+          <div class="field-pair">
+            <label class="field">
+              <span>Player 1</span>
+              <input type="text" name="p1" maxlength="20" placeholder="Player 1">
+            </label>
+            <label class="field">
+              <span>Player 2</span>
+              <input type="text" name="p2" maxlength="20" placeholder="Player 2">
+            </label>
+          </div>
+          <fieldset class="field">
+            <legend>Board size</legend>
+            <div class="segmented">
+              <label><input type="radio" name="size" value="13"><span>13 × 13</span></label>
+              <label><input type="radio" name="size" value="15" checked><span>15 × 15</span></label>
+              <label><input type="radio" name="size" value="19"><span>19 × 19</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="field">
+            <legend>Player 1 stones</legend>
+            <div class="segmented">
+              <label><input type="radio" name="color" value="random" checked><span>Random</span></label>
+              <label><input type="radio" name="color" value="black"><span>Black</span></label>
+              <label><input type="radio" name="color" value="white"><span>White</span></label>
+            </div>
+          </fieldset>
+          <button class="btn btn-primary" type="submit">Start game</button>
+        </form>
+      </section>
+
+      <section class="rules-summary card">
+        <h2>How it works</h2>
+        <ol>
+          <li>The selector picks <strong>3 empty points in a straight line</strong>.</li>
+          <li>Both players get <strong>10 fresh points</strong> and bid at least 1 on each slot, in secret.</li>
+          <li>The <strong>higher bid</strong> places a stone. Ties go to the player who did not select.</li>
+          <li><strong>Half your unspent points</strong>, rounded down, carry into the next round.</li>
+          <li>The selector swaps every round. <strong>Exactly five</strong> in a row wins. Six or more does not.</li>
+        </ol>
+        <button class="btn btn-secondary" type="button" data-action="rules">Full rules</button>
+      </section>
+    </main>
+
+    <!-- Lobby -->
+    <main class="screen lobby" id="screenLobby" hidden>
+      <section class="card lobby-card">
+        <div id="lobbyHost">
+          <p class="eyebrow">Game created</p>
+          <h2>Send this link to your opponent</h2>
+          <div class="share-row">
+            <input type="text" id="shareLink" readonly aria-label="Invite link">
+            <button class="btn btn-primary" type="button" data-action="copy-link" id="copyBtn">Copy link</button>
+          </div>
+          <p class="code-line">Or give them the code <strong class="code" id="lobbyCode"></strong></p>
+        </div>
+        <div id="lobbyGuest" hidden>
+          <p class="eyebrow">Joining game</p>
+          <h2>Connecting to <span class="code" id="guestCode"></span></h2>
+        </div>
+        <p class="waiting" id="lobbyStatus"><span class="pulse-dot" aria-hidden="true"></span><span>Waiting for your opponent…</span></p>
+        <button class="btn btn-ghost" type="button" data-action="leave">Cancel</button>
+      </section>
+    </main>
+
+    <!-- Game -->
+    <main class="screen game" id="screenGame" hidden>
+      <section class="player-card" id="player0" aria-live="polite"></section>
+      <section class="player-card" id="player1" aria-live="polite"></section>
+      <section class="board-wrap">
+        <div class="board" id="board" role="grid" aria-label="Game board"></div>
+      </section>
+      <section class="phase-panel card" id="phasePanel" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <!-- Pass the device (same-device bidding) -->
+  <div class="pass-overlay" id="passOverlay" hidden>
+    <div class="pass-card">
+      <p class="eyebrow" id="passRound"></p>
+      <h2 id="passTitle"></h2>
+      <p id="passText"></p>
+      <button class="btn btn-primary" type="button" data-action="pass-ready" id="passBtn"></button>
+    </div>
+  </div>
+
+  <dialog class="dialog" id="rulesDialog" aria-labelledby="rulesTitle">
+    <form method="dialog" class="dialog-inner">
+      <h2 id="rulesTitle">Full rules</h2>
+      <div class="rules-body">
+        <h3>Goal</h3>
+        <p>Make a line of exactly five of your own stones, across, down or diagonally. A line of six or more does not count.</p>
+        <h3>Each round</h3>
+        <ol>
+          <li><strong>Select.</strong> The selector picks three empty points that sit next to each other in one straight line, across, down or diagonally. They have 90 seconds. If the clock runs out, the game waits until they choose.</li>
+          <li><strong>Bid.</strong> Both players receive 10 fresh points plus any carryover. Each player bids a whole number of at least 1 on every slot, so the most you can put on one slot is your total minus 2. You do not have to spend everything. Bids stay hidden until both are in. Each player has 60 seconds. If time runs out, you bid 1 per slot and the rest is shared evenly, with any remainder on Slot 1.</li>
+          <li><strong>Reveal.</strong> Both sets of bids are shown together. The higher bid places a stone on each slot. A tie goes to the player who did not select this round.</li>
+          <li><strong>Carryover.</strong> Half of your unspent points, rounded down, carry into the next round. 4 unspent carries 2. 5 unspent also carries 2.</li>
+          <li><strong>Swap.</strong> The other player selects next round.</li>
+        </ol>
+        <h3>Winning</h3>
+        <p>The board is checked after all three stones are placed. If only one player has a five, they win. If both do, whoever has more fives wins, and an equal number is a draw. If no three empty points in a row are left, the game is a draw.</p>
+        <h3>Other details</h3>
+        <ul>
+          <li>Stones never move and are never removed.</li>
+          <li>There are no forbidden moves. Double threes and double fours are allowed.</li>
+          <li>You may bid on a point even if winning it helps your opponent.</li>
+          <li>Online, bids are sealed: each side sends a fingerprint of its bids first, then the bids themselves, so nobody can see or change bids early.</li>
+        </ul>
+      </div>
+      <div class="dialog-actions"><button class="btn btn-primary" value="close">Got it</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog" id="historyDialog" aria-labelledby="historyTitle">
+    <form method="dialog" class="dialog-inner">
+      <h2 id="historyTitle">Move history</h2>
+      <div class="history-body" id="historyBody"></div>
+      <div class="dialog-actions"><button class="btn btn-primary" value="close">Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog dialog-small" id="confirmDialog" aria-labelledby="confirmTitle">
+    <form method="dialog" class="dialog-inner">
+      <h2 id="confirmTitle">Leave this game?</h2>
+      <p id="confirmText">The game in progress will be lost.</p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="cancel">Keep playing</button>
+        <button class="btn btn-danger" value="ok">Leave game</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog dialog-end" id="endDialog" aria-labelledby="endTitle">
+    <form method="dialog" class="dialog-inner">
+      <p class="eyebrow" id="endEyebrow">Game over</p>
+      <h2 class="end-title" id="endTitle"></h2>
+      <p id="endReason"></p>
+      <dl class="end-stats" id="endStats"></dl>
+      <label class="field end-size" id="endSizeField">
+        <span>Board size for the next game</span>
+        <select id="endSize">
+          <option value="13">13 × 13</option>
+          <option value="15">15 × 15</option>
+          <option value="19">19 × 19</option>
+        </select>
+      </label>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" type="button" data-action="view-board">View final board</button>
+        <button class="btn btn-secondary" type="button" data-action="home-confirmed">New game</button>
+        <button class="btn btn-primary" type="button" data-action="rematch" id="rematchBtn">Play again</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
